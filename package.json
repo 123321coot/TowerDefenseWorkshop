@@ -1,0 +1,12 @@
+{
+  "name": "cocospro",
+  "version": "1.0.0",
+  "description": "",
+  "main": "version_generator.js",
+  "scripts": {
+    "test": "node tools/verify.cjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "private": true
+}

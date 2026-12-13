@@ -1,0 +1,10 @@
+* -text
+*.jpg binary
+*.png binary
+*.mp3 binary
+*.TTF binary
+*.ttf binary
+*.bin binary
+*.meta linguist-generated=true
+wechatgame/** linguist-generated=true
+creator.d.ts linguist-generated=true

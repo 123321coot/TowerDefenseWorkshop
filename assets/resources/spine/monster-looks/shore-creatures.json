@@ -1,0 +1,244 @@
+{
+  "skeleton": {
+    "spine": "3.7.94",
+    "width": 110,
+    "height": 95
+  },
+  "bones": [
+    {
+      "name": "root"
+    },
+    {
+      "name": "body",
+      "parent": "root"
+    }
+  ],
+  "slots": [
+    {
+      "name": "body",
+      "bone": "body",
+      "attachment": "body"
+    }
+  ],
+  "skins": {
+    "default": {
+      "body": {
+        "body": {
+          "type": "region",
+          "path": "crab",
+          "x": 0,
+          "y": 6,
+          "width": 81.19,
+          "height": 68
+        }
+      }
+    },
+    "golem": {
+      "body": {
+        "body": {
+          "type": "region",
+          "path": "golem",
+          "x": 0,
+          "y": 6,
+          "width": 82.72,
+          "height": 76
+        }
+      }
+    },
+    "spore": {
+      "body": {
+        "body": {
+          "type": "region",
+          "path": "spore",
+          "x": 0,
+          "y": 5,
+          "width": 69.38,
+          "height": 75
+        }
+      }
+    },
+    "bat": {
+      "body": {
+        "body": {
+          "type": "region",
+          "path": "bat",
+          "x": 0,
+          "y": 8,
+          "width": 87.62,
+          "height": 69
+        }
+      }
+    }
+  },
+  "animations": {
+    "run": {
+      "bones": {
+        "body": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.12,
+              "x": -3,
+              "y": 5
+            },
+            {
+              "time": 0.24,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.36,
+              "x": 3,
+              "y": 5
+            },
+            {
+              "time": 0.48,
+              "x": 0,
+              "y": 0
+            }
+          ],
+          "rotate": [
+            {
+              "time": 0,
+              "angle": 0
+            },
+            {
+              "time": 0.12,
+              "angle": 3
+            },
+            {
+              "time": 0.24,
+              "angle": 0
+            },
+            {
+              "time": 0.36,
+              "angle": -3
+            },
+            {
+              "time": 0.48,
+              "angle": 0
+            }
+          ],
+          "scale": [
+            {
+              "time": 0,
+              "x": 1.04,
+              "y": 0.97
+            },
+            {
+              "time": 0.12,
+              "x": 0.97,
+              "y": 1.04
+            },
+            {
+              "time": 0.24,
+              "x": 1.04,
+              "y": 0.97
+            },
+            {
+              "time": 0.36,
+              "x": 0.97,
+              "y": 1.04
+            },
+            {
+              "time": 0.48,
+              "x": 1.04,
+              "y": 0.97
+            }
+          ]
+        }
+      }
+    },
+    "atk": {
+      "bones": {
+        "body": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.11,
+              "x": 0,
+              "y": 6
+            },
+            {
+              "time": 0.19,
+              "x": 0,
+              "y": -10
+            },
+            {
+              "time": 0.38,
+              "x": 0,
+              "y": 0
+            }
+          ],
+          "scale": [
+            {
+              "time": 0,
+              "x": 1,
+              "y": 1
+            },
+            {
+              "time": 0.11,
+              "x": 0.91,
+              "y": 1.06
+            },
+            {
+              "time": 0.19,
+              "x": 1.12,
+              "y": 0.9
+            },
+            {
+              "time": 0.38,
+              "x": 1,
+              "y": 1
+            }
+          ]
+        }
+      }
+    },
+    "hit": {
+      "bones": {
+        "body": {
+          "translate": [
+            {
+              "time": 0,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "time": 0.07,
+              "x": 3,
+              "y": 3
+            },
+            {
+              "time": 0.2,
+              "x": 0,
+              "y": 0
+            }
+          ]
+        }
+      },
+      "slots": {
+        "body": {
+          "color": [
+            {
+              "time": 0,
+              "color": "ff9890ff"
+            },
+            {
+              "time": 0.2,
+              "color": "ffffffff"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

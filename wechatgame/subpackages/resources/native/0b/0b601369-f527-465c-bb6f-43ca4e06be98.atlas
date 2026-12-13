@@ -1,0 +1,33 @@
+shore-creatures.png
+size: 512,512
+format: RGBA8888
+filter: Nearest,Nearest
+repeat: none
+crab
+  rotate: false
+  xy: 12, 12
+  size: 160, 134
+  orig: 160, 134
+  offset: 0, 0
+  index: -1
+golem
+  rotate: false
+  xy: 268, 12
+  size: 160, 147
+  orig: 160, 147
+  offset: 0, 0
+  index: -1
+spore
+  rotate: false
+  xy: 12, 268
+  size: 148, 160
+  orig: 148, 160
+  offset: 0, 0
+  index: -1
+bat
+  rotate: false
+  xy: 268, 268
+  size: 160, 126
+  orig: 160, 126
+  offset: 0, 0
+  index: -1

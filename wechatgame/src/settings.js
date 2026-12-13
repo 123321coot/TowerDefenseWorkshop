@@ -1,0 +1,1 @@
+window._CCSettings={platform:"wechatgame",groupList:["default"],collisionMatrix:[[true]],hasResourcesBundle:true,hasStartSceneBundle:false,remoteBundles:[],subpackages:["resources"],launchScene:"db://assets/resources/scenes/HallScene.fire",orientation:"",server:"",jsList:["assets/libs/SkeletonExt.js","assets/libs/antiAlias.js","assets/libs/jszip.min.js"]};
