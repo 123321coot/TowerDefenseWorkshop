@@ -4,12 +4,12 @@
   "importer": "texture",
   "type": "sprite",
   "wrapMode": "clamp",
-  "filterMode": "point",
+  "filterMode": "bilinear",
   "premultiplyAlpha": false,
   "genMipmaps": false,
   "packable": false,
-  "width": 116,
-  "height": 66,
+  "width": 72,
+  "height": 72,
   "platformSettings": {},
   "subMetas": {
     "stone": {
@@ -24,14 +24,14 @@
       "offsetY": 0,
       "trimX": 0,
       "trimY": 0,
-      "width": 116,
-      "height": 66,
-      "rawWidth": 116,
-      "rawHeight": 66,
-      "borderTop": 14,
-      "borderBottom": 14,
-      "borderLeft": 14,
-      "borderRight": 14,
+      "width": 72,
+      "height": 72,
+      "rawWidth": 72,
+      "rawHeight": 72,
+      "borderTop": 24,
+      "borderBottom": 24,
+      "borderLeft": 24,
+      "borderRight": 24,
       "subMetas": {}
     }
   }

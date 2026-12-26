@@ -94,6 +94,7 @@ class DLocal {
         this.initGold();
         this.initDiamond();
         this.initLevelReward();
+        this.restoreProgress();
         const returnHomeGuide = this.getGuildChapterData(20);
         // 1-3 can already be cleared while the saved guide still resumes at its opening dialogue.
         if (this._guildChapterIdx === 18 && this.getLevelReward(returnHomeGuide.battleId) &&
@@ -150,27 +151,27 @@ class DLocal {
         return this._configLoad;
     }
 
+    // The source archive is converted by tools/pack_tables.py outside the game.
     private async readConfigTables(): Promise<void> {
-        const asset = await new Promise<cc.Asset>((resolve, reject) => {
-            cc.resources.load("dataconfig/allconfig", (error, data) => {
-                if (error || !data) reject(error || new Error("缺少配置文件"));
-                else resolve(data);
+        const asset = await new Promise<cc.JsonAsset>((resolve, reject) => {
+            cc.resources.load("dataconfig/tables", cc.JsonAsset, (err, data) => {
+                if (err || !data) reject(err || new Error("缺少战斗配置"));
+                else resolve(data as cc.JsonAsset);
             });
         });
         try {
-            const zip = await JSZip.loadAsync(asset["_buffer"]);
-            const manifest = zip.file("fileList.json");
-            if (!manifest) throw new Error("缺少配置索引");
-            const names = JSON.parse(await manifest.async("text")).fileList;
-            if (!Array.isArray(names) || !names.length || names.some(name => typeof name !== "string")) {
-                throw new Error("配置索引无效");
-            }
             const tables = Object.create(null);
-            await Promise.all(names.map(async name => {
-                const file = zip.file(name + ".json");
-                if (!file) throw new Error("缺少配置表 " + name);
-                tables[name] = JSON.parse(await file.async("text"));
-            }));
+            for (const name of Object.keys(asset.json)) {
+                const [schemas, rows] = asset.json[name];
+                const table = tables[name] = {};
+                for (const row of rows) {
+                    const columns = schemas[row[1]];
+                    if (!columns || columns.length !== row.length - 2) throw new Error("配置表格式错误 " + name);
+                    const entry = table[row[0]] = {};
+                    for (let i=0; i<columns.length; i++) entry[columns[i]]=row[i+2];
+                }
+            }
+            if (!tables.guanqia || !tables.tfyingxiong) throw new Error("缺少波次或角色数据");
             this._allConfigData = tables;
             this._configReady = true;
         } finally {
@@ -719,42 +720,38 @@ class DLocal {
         cc.sys.localStorage.setItem(this._saveDiamondAdNumKey, JSON.stringify(goodsData));
     }
 
-    getWeek() {
-        var totalDays = 0;
-        let now = new Date();
-        let years = now.getFullYear()
-        if (years < 1000)
-            years += 1900
-        var days = new Array(12);
-        days[0] = 31;
-        days[2] = 31;
-        days[3] = 30;
-        days[4] = 31;
-        days[5] = 30;
-        days[6] = 31;
-        days[7] = 31;
-        days[8] = 30;
-        days[9] = 31;
-        days[10] = 30;
-        days[11] = 31;
-        //判断是否为闰年，针对2月的天数进行计算
-        if (Math.round(now.getFullYear() / 4) == now.getFullYear() / 4) {
-            days[1] = 29
-        } else {
-            days[1] = 28
-        }
-        if (now.getMonth() == 0) {
-            totalDays = totalDays + now.getDate();
-        } else {
-            var curMonth = now.getMonth();
-            for (var count = 1; count <= curMonth; count++) {
-                totalDays = totalDays + days[count - 1];
+    // Monday's local calendar date is unique across years, including weeks spanning New Year.
+    getWeek(now = new Date()) {
+        const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
+        return monday.getFullYear() * 10000 + (monday.getMonth() + 1) * 100 + monday.getDate();
+    }
+
+    private restoreProgress() {
+        const now = new Date();
+        const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        const legacyWeek = Math.round((today - Date.UTC(now.getFullYear(), 0, 0)) / 604800000);
+        for (const key of [this._saveSeeAdNumKey, this._saveShopDiamondDataKey]) {
+            const saved = cc.sys.localStorage.getItem(key);
+            if (!saved) continue;
+            try {
+                const data = JSON.parse(saved);
+                if (data && data.week === legacyWeek) {
+                    data.week = this.getWeek(now);
+                    cc.sys.localStorage.setItem(key, JSON.stringify(data));
+                }
+            } catch (e) {
+                cc.warn("Invalid shop data", key);
             }
-            totalDays = totalDays + now.getDate();
         }
-        //得到第几周
-        var week = Math.round(totalDays / 7);
-        return week;
+
+        // The previous version lost the first clear, and cleared totals at midnight.
+        // Only restore wins that still have their own record. Never award currency here.
+        const achievements = this.getAchievementTaskRecv();
+        const clears = Object.keys(this._recordLevelRewardMap).filter(id => this._recordLevelRewardMap[id] === 1).length;
+        if (clears > (achievements[20000]?.count || 0)) {
+            achievements[20000] = { count: clears };
+            this.setAchievementTaskRecv(achievements);
+        }
     }
 
     // 看广告次数
@@ -1433,78 +1430,46 @@ class DLocal {
         cc.sys.localStorage.setItem(this._saveTaskDataKey, JSON.stringify(drawCardData));
     }
 
-    // 成就领取数据
-    getAchievementTaskRecv() {
-        let taskMap = {};
-        let boxDayAdNum = cc.sys.localStorage.getItem(this._saveAchievementTaskDataKey); // 每日任务领取数据
-        if (boxDayAdNum) {
-            let data = JSON.parse(boxDayAdNum);
-            var d = new Date();
-            let yday = d.getDate();
-            let month = d.getMonth();
-
-            if (data["yday"] == yday && data["month"] == month) {
-                taskMap = data["taskMap"];
-            }
+    // Cumulative achievements keep the legacy field names, including progress from an earlier day.
+    private readAchievementMap(key: string, field: string) {
+        const saved = cc.sys.localStorage.getItem(key);
+        if (!saved) return {};
+        try {
+            const record = JSON.parse(saved);
+            const map = record && record[field];
+            if (map && typeof map === "object" && !Array.isArray(map)) return map;
+        } catch (error) {
+            cc.warn("Invalid achievement data", key);
         }
-        return taskMap;
+        return {};
     }
-    // 成就领取数据
+
+    getAchievementTaskRecv() {
+        return this.readAchievementMap(this._saveAchievementTaskDataKey, "taskMap");
+    }
+
     setAchievementTaskRecv(taskMap) {
-        var d = new Date();
-        let yday = d.getDate();
-        let month = d.getMonth();
-        let drawCardData = { "month": month, "yday": yday, "taskMap": taskMap }
-        cc.sys.localStorage.setItem(this._saveAchievementTaskDataKey, JSON.stringify(drawCardData));
+        cc.sys.localStorage.setItem(this._saveAchievementTaskDataKey, JSON.stringify({ taskMap }));
     }
 
     getAchievementRecvTaskData() {
-        let taskMap = {};
-        let boxDayAdNum = cc.sys.localStorage.getItem(this._saveAchievementRecvTaskDataKey); // 每日任务领取数据
-        if (boxDayAdNum) {
-            let data = JSON.parse(boxDayAdNum);
-            var d = new Date();
-            let yday = d.getDate();
-            let month = d.getMonth();
-            if (data["yday"] == yday && data["month"] == month) {
-                taskMap = data["achievementTaskRecv"];
-            }
-        }
-        return taskMap;
+        return this.readAchievementMap(this._saveAchievementRecvTaskDataKey, "achievementTaskRecv");
     }
 
-    setAchievementRecvTaskData(taskMap) {
-        var d = new Date();
-        let yday = d.getDate();
-        let month = d.getMonth();
-        let drawCardData = { "month": month, "yday": yday, "achievementTaskRecv": taskMap }
-        cc.sys.localStorage.setItem(this._saveAchievementRecvTaskDataKey, JSON.stringify(drawCardData));
+    setAchievementRecvTaskData(achievementTaskRecv) {
+        cc.sys.localStorage.setItem(this._saveAchievementRecvTaskDataKey, JSON.stringify({ achievementTaskRecv }));
     }
 
-    // 成就数据状态
     setAchievementState(taskId, taskState) {
-        let taskMap = this.getAchievementRecvTaskData();
-        if (taskMap[taskId]) {
-            taskMap[taskId] = taskState;
-        } else {
-            taskMap[taskId] = taskState;
-        }
+        const taskMap = this.getAchievementRecvTaskData();
+        taskMap[taskId] = taskState;
         this.setAchievementRecvTaskData(taskMap);
     }
 
-    // 更新成就数量
     updateAchievementCount(taskType, count, isAdd = true) {
-        let taskMap = this.getAchievementTaskRecv();
-        if (taskMap[taskType]) {
-            if (isAdd == true) {
-                taskMap[taskType].count += count;
-            } else {
-                taskMap[taskType].count = count;
-            }
-        } else {
-            taskMap[taskType] = {};
-            taskMap[taskType].count = 0
-        }
+        const taskMap = this.getAchievementTaskRecv();
+        const previous = isAdd && taskMap[taskType] ? Number(taskMap[taskType].count) || 0 : 0;
+        taskMap[taskType] = { count: previous + Number(count) };
         this.setAchievementTaskRecv(taskMap);
     }
 
@@ -1565,6 +1530,7 @@ class DLocal {
         cc.sys.localStorage.removeItem(this._saveMainBoxKey);
         cc.sys.localStorage.removeItem(this._saveGuildChapterKey);
         cc.sys.localStorage.removeItem("voyage.v1");
+        cc.sys.localStorage.removeItem("whalewake.v1");
         cc.sys.localStorage.removeItem("harborMissions.v1");
         cc.sys.localStorage.removeItem("saveSelectedWarshipId");
         cc.sys.localStorage.removeItem(this._saveQuickHangUpTotalCount);

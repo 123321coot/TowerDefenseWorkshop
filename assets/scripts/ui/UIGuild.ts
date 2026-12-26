@@ -1,5 +1,5 @@
 
-import { RewardType } from "../common/GameEnum";
+import { finishTraining } from "./FirstSail";
 import GameEvent from "../common/GameEvent";
 import Msg from "../common/Msg";
 import { UIPath } from "../common/UIPath";
@@ -292,18 +292,7 @@ export default class UIGuild extends UIBase {
 
         } else if (btnName == "btnReward") { // 领取奖励
 
-            let rewardList = [];
-            let rewardCfg = DLocal.GetCfgData("xsyd-jiangli");
-            for (const key in rewardCfg) {
-                if (rewardCfg[key]) {
-                    rewardList.push({ "id": rewardCfg[key].yx_id, "count": rewardCfg[key].yx_num, "rewardType": RewardType.Hero });
-                }
-            }
-            UIManager.ShowForm(UIPath.UIReward, rewardList, () => {
-                GameEvent.dispatchEvent(Msg.UPDATE_HERO);
-            });
-            DLocal.saveGuildChapterIdx(28);
-
+            finishTraining();
             this.CloseForm();
         }
 

@@ -7,7 +7,7 @@ const left = cc.Label.HorizontalAlign.LEFT;
 const right = cc.Label.HorizontalAlign.RIGHT;
 const images = new WeakMap<cc.Sprite, string>();
 
-export function putArt(sprite: cc.Sprite, path: string, ready?: () => void) {
+export function putArt(sprite: cc.Sprite, path: string, ready?: () => void, failed?: () => void) {
     images.set(sprite, path);
     sprite.sizeMode = cc.Sprite.SizeMode.CUSTOM;
     sprite.trim = false;
@@ -20,7 +20,10 @@ export function putArt(sprite: cc.Sprite, path: string, ready?: () => void) {
     if (hit) apply(hit);
     else {
         sprite.spriteFrame = null;
-        cc.resources.load(path, cc.SpriteFrame, (err, frame) => { if (!err) apply(frame as cc.SpriteFrame); });
+        cc.resources.load(path, cc.SpriteFrame, (err, frame) => {
+            if(!err&&frame)apply(frame as cc.SpriteFrame);
+            else if(failed&&cc.isValid(sprite,true)&&images.get(sprite)===path)failed();
+        });
     }
 }
 

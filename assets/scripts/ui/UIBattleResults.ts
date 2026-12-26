@@ -12,7 +12,7 @@ import { getBattleTheatre } from "./BattleTheatre";
 const { ccclass, property } = cc._decorator;
 
 type BattleReport = { waves: number; totalWaves: number; hull: number; maxHull: number; recruits: number; planId: string;
-    captain?: string; orders?: number; enemies?: number; shipTitle?: string; cannonShots?: number; newShip?: string; reason?: string };
+    captain?: string; orders?: number; enemies?: number; shipTitle?: string; cannonShots?: number; newShip?: string; reason?: string; streak?:number; shots?:number };
 
 @ccclass
 export default class UIBattleResults extends UIBase {
@@ -200,7 +200,7 @@ export default class UIBattleResults extends UIBase {
         if (report.newShip) return `${completion}<br/>解锁${report.newShip} · 下关出战前可切换`;
         if (report.captain) {
             const hull = Math.ceil(100 * report.hull / Math.max(1,report.maxHull));
-            return completion + "   ·   舰体 " + hull + "%<br/>" + report.captain + "指挥 " + report.orders + " 次   ·   歼敌 " + report.enemies;
+            return completion + "   ·   舰体 " + hull + "%<br/>" + (report.shots?"炮击"+report.shots+"次 · "+report.streak+"连破 · 歼敌"+report.enemies:report.captain + "指挥 " + report.orders + " 次   ·   歼敌 " + report.enemies);
         }
         const detail = report.shipTitle ? `炮击 ${report.cannonShots || 0} 次` : `选将 ${report.recruits} 次`;
         return `${completion}<br/>战舰 ${report.hull} / ${report.maxHull}  ·  ${detail}`;
@@ -245,8 +245,7 @@ export default class UIBattleResults extends UIBase {
                 });
             } else if (this._shipUnlocked) {
                 UIManager.CloseForm(UIPath.UIBattle);
-                GameEvent.dispatchEvent(Msg.OPEN_LEVEL);
-                UIManager.ShowForm(UIPath.UIChapterInfo, this._nextId);
+                GameEvent.dispatchEvent(Msg.OPEN_LEVEL, this._nextId);
             } else {
                 UIManager.ShowForm(UIPath.UIBattle, this._nextId);
             }

@@ -59,6 +59,9 @@ export default class UIBattleCopyResults extends UIBase {
             AudioMgr.playEffect(MusicPath.BATTLEWIN);
             AudioMgr.playEffect(MusicPath.BUYGOODS);
 
+            const copyNum = DLocal.getCopySLNum();
+            if (copyNum > 0) DLocal.setCopySLNum(copyNum - 1);
+            GameEvent.dispatchEvent(Msg.UPDATE_COPY_COUNT);
             DLocal.updateAchievementCount(20001, 1);
             this.initWinReward();
         } else {
@@ -141,8 +144,8 @@ export default class UIBattleCopyResults extends UIBase {
 
             let copyNum = DLocal.getCopySLNum();
             if (copyNum > 0) {
-                // DLocal.setCopySLNum(copyNum - 1);
-                let levelId = DLocal.getCopyChapter();
+                const levelId = DLocal.getCopyChapter();
+                this.CloseForm();
                 UIManager.ShowForm(UIPath.UIBattle, levelId, true);
             } else {
                 UIManager.ShowForm(UIPath.UIFlyTip, "挑战次数不足");

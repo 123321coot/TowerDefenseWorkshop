@@ -22,15 +22,22 @@ type TheatreState = {
 };
 const states = new WeakMap<cc.Node, TheatreState>();
 
-export function setBattleTheatre(node: cc.Node, levelId: number, isCopy = false) {
+export function setBattleTheatre(node: cc.Node, levelId: number, isCopy = false, night=false) {
     const sprite = cc.find("bg/bgmain1", node)?.getComponent(cc.Sprite);
     if (!sprite) return;
+    sprite.node.color=cc.Color.WHITE;
+    const fit = () => {
+        sprite.sizeMode = cc.Sprite.SizeMode.CUSTOM;
+        sprite.node.setContentSize(Math.max(750, node.width), Math.max(night ? 1500 : 1800, node.height+12, cc.Canvas.instance.node.height+12));
+        sprite.node.getComponent(cc.Widget)?.updateAlignment();
+    };
+    fit();
     let state = states.get(node);
     if (!state) {
         state = { sprite, base: sprite.spriteFrame, visible: null, resource: null, requested: null };
         states.set(node, state);
     }
-    const resource = isCopy ? null : getBattleTheatre(levelId).resource;
+    const resource = isCopy ? null : night?"map/theatre/abyss":getBattleTheatre(levelId).resource;
     if (state.requested === resource) return;
     state.requested = resource;
     if (state.resource === resource) return;
@@ -39,6 +46,7 @@ export function setBattleTheatre(node: cc.Node, levelId: number, isCopy = false)
         const previous = state.visible;
         if (frame) frame.addRef();
         sprite.spriteFrame = frame || state.base;
+        fit();
         state.visible = frame;
         state.resource = frame ? resource : null;
         if (previous) previous.decRef();
@@ -58,6 +66,13 @@ export function setBattleTheatre(node: cc.Node, levelId: number, isCopy = false)
             apply(asset as cc.SpriteFrame);
         }
     });
+}
+
+export function colorNightSea(node:cc.Node,zone:number,danger:boolean){
+    const s=states.get(node);
+    if(!s)return;
+    const sky=danger ? ["#ffffff","#e1c1f2","#b3d6f6"] : ["#ffffff","#ebdcff","#b6ffdf"];
+    s.sprite.node.color=cc.Color.fromHEX(new cc.Color(),sky[zone]||sky[0]);
 }
 
 export function releaseBattleTheatre(node: cc.Node) {

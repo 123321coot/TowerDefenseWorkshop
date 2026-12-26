@@ -4,7 +4,7 @@ import Msg from "../common/Msg";
 import DLocal from "../data/DLocal";
 import AudioMgr from "../manage/AudioMgr";
 import Utils from "../utils/Utils";
-import { picture, putArt } from "./VoyageView";
+import { putArt } from "./VoyageView";
 import BattleClock from "./BattleClock";
 
 
@@ -88,6 +88,7 @@ export default class Monster extends cc.Component {
     private retired = true;
     public species = -1;
     private seaSprite: cc.Sprite = null;
+    private wakeShadow:cc.Node=null;
     private age = 0;
     private hits = 0;
     private bites = 0;
@@ -151,6 +152,7 @@ export default class Monster extends cc.Component {
         this.getBloodAndHurt();
         const blood = this.node.getChildByName("nodeBlood");
         this.bloodY = blood.y;
+        if(this.pbBlood?.barSprite)this.pbBlood.barSprite.node.color=cc.color(151,217,194);
         // Some bosses hide the whole health bar container and use a separate header.
         // Keep its independent touch surface available for focus fire.
         if (!blood.active) {
@@ -225,13 +227,25 @@ export default class Monster extends cc.Component {
         this._stepTime = this._stepSingleTreatTime = this._stepGroupTreatTime = this._reduceHurtStepTime = 0;
         this._backLifeSkillAdd = this._monsterAttackTimePercent = 0;
         this._skillId = 0;
+        this._isAddLife1=this._isReduceHeroAttackSpeed=false;
+        this._attackPercent1=this._singleTreat=this._groupTreat=this._blastPrecent=0;
+        this._intervalSingleTreatTime=this._intervalGroupTreatTime=this._continueHurtSkillAdd=this._continueHurtSkillTime=0;
+        this._reduceHurtSkillAdd=this._reduceHurtSkillColdTime=this._reduceHurtSkillContinueTime=0;
+        this._life3SkillAdd=this._lifeAttackSkillAdd=this._probability=0;
         this.age = this.hits = this.bites = this.pulse = 0;
         this.species = species;
         this.markPriority(false);
         this.monsterSkeleton.enabled = true;
         this.monsterSkeleton.node.opacity = 255;
         if (this.seaSprite) this.seaSprite.node.active = false;
-        this.node.getChildByName("nodeBlood").y = this.bloodY;
+        if (this.wakeShadow) this.wakeShadow.active=false;
+        const bar = this.node.getChildByName("nodeBlood");
+        bar.y = this.bloodY;
+        const target=bar.getChildByName("Target");
+        if(target){
+            target.y=-32;
+            target.setContentSize(isBoss?154:92,isBoss?156:96);
+        }
         this._battleSelf = self;
         this.retired = false;
         this.spawnRevision++;
@@ -278,32 +292,62 @@ export default class Monster extends cc.Component {
 
     private enterSeaCreature(id: number) {
         const bar = this.node.getChildByName("nodeBlood");
-        bar.y = 90;
+        const titan=id>=6 && id<9, resource=id>=9?"voyage/minion"+(id-9):titan?"voyage/titan"+(id-6):"voyage/beast"+id;
+        bar.y = titan?147:90;
         const token = this.encounter;
         if (!this.seaSprite) {
-            this.seaSprite = picture(bar, "SeaCreature", 0, -45, 103, "voyage/beast" + id);
+            const icon=new cc.Node("SeaCreature");
+            bar.addChild(icon);
+            this.seaSprite=icon.addComponent(cc.Sprite);
             this.seaSprite.node.setSiblingIndex(0);
+            const wake=this.wakeShadow=new cc.Node("Footing");
+            bar.addChild(wake);
+            wake.setSiblingIndex(0);
+            const foam=wake.addComponent(cc.Graphics);
+            foam.fillColor=cc.color(6,36,51,116);
+            foam.ellipse(0,0,40,10);foam.fill();
+            foam.strokeColor=cc.color(162,234,228,137);
+            foam.lineWidth=2;
+            foam.moveTo(-43,3);foam.quadraticCurveTo(-44,-8,-14,-9);
+            foam.moveTo(17,-9);foam.quadraticCurveTo(44,-7,43,2);foam.stroke();
         }
         const node = this.seaSprite.node;
+        cc.Tween.stopAllByTarget(node);
+        const size=titan?194:id>=9?95:103;
+        this.wakeShadow.active=true;
+        this.wakeShadow.y=titan?-147:-80;
+        this.wakeShadow.scale=titan?1.86:1;
+        node.setContentSize(size,size);
+        const target=bar.getChildByName("Target");
+        if(target&&titan){target.setContentSize(184,175);target.y=-73}
         node.active = true;
         node.color = cc.Color.WHITE;
         node.angle = 0;
-        node.y = -45;
+        node.y = titan?-77:-45;
         node.scale = 1;
-        putArt(this.seaSprite, "voyage/beast" + id, () => {
+        this.monsterSkeleton.node.opacity = 0;
+        putArt(this.seaSprite, resource, () => {
             if (!this.isActiveEncounter(token)) return;
             this.monsterSkeleton.node.opacity = 0;
             this.monsterSkeleton.enabled = false;
+        }, () => {
+            if(this.isActiveEncounter(token))this.monsterSkeleton.node.opacity=255;
         });
     }
 
     private updateSeaCreature(dt: number) {
         this.age += dt;
         const sprite = this.seaSprite.node;
+        if(this.species>=6 && this.species<9){
+            const t=this.age;
+            sprite.y=-77+Math.sin(t*2.9)*6;
+            sprite.angle=Math.sin(t*2.1)*3;
+            return;
+        }
         const beat = Math.sin(this.age * (this.species === 0 ? 11 : 5));
         sprite.y = -45 + beat * (this.species === 2 ? 7 : 3);
         sprite.angle = this.species === 1 ? beat * 10 : beat * 4;
-        if (this.species === 2 && Math.floor(this.age / 4) > this.pulse) {
+        if ((this.species === 2 || this.species === 10) && Math.floor(this.age / 4) > this.pulse) {
             this.pulse++;
             let heals = 0;
             for (const node of this.node.parent.children) {
@@ -319,6 +363,8 @@ export default class Monster extends cc.Component {
     private strike() {
         let attack = this._monsterAttack;
         if (this.species === 3 && this._nowBlood <= this._totalBlood / 2) attack *= 1.65;
+        if (this.species === 11) attack *= this._nowBlood < this._totalBlood*.4 ? 1.75 : 1;
+        if (this.species === 14) attack *= 1 + .35 * Math.min(4, this.bites++);
         if (this.species === 5) attack *= 1 + .2 * Math.min(6, this.bites++);
         if (this._attackCallFunc) this._attackCallFunc(Math.round(attack));
     }
@@ -365,6 +411,7 @@ export default class Monster extends cc.Component {
         }
         let bloodPercent = this._nowBlood / this._totalBlood;
         this._pbBlood.progress = bloodPercent;
+        if (this._isBoss) this._battleSelf.updateBossBlood(bloodPercent);
     }
 
     // 计算子弹起始位置
@@ -394,10 +441,16 @@ export default class Monster extends cc.Component {
         this.getBloodAndHurt();
 
         hurtNum = this.reduceHurtFunc(hurtNum);
-        if (this.species === 0 && this.hits++ < 2) hurtNum *= .45;
+        if ((this.species === 0 || this.species === 12) && this.hits++ < 2) hurtNum *= .45;
         hurtNum = this._battleSelf.scaleStrike(hurtNum, this._isBoss);
 
         this._nowBlood -= hurtNum;
+        if(this.species>=0&&this.seaSprite&&!this._battleSelf.lightEffects&&isCriticalHit){
+            const target=this.seaSprite.node;
+            target.color=cc.color(255,164,164);
+            const revision=this.encounter;
+            this.battleClock.after(this,()=>{if(this.isActiveEncounter(revision))target.color=cc.Color.WHITE},110);
+        }
         let bloodPercent = this._nowBlood / this._totalBlood;
         this._pbBlood.progress = bloodPercent;
 
@@ -654,6 +707,8 @@ export default class Monster extends cc.Component {
         }
         const slow = this.battleClock.nowMs < this.commandSlowUntil ? this.commandSlowMultiplier : 1;
         let speed = this._monsterSpeed;
+        if (this.species === 9 && this.age < 1.25) speed *= 1.8;
+        if (this.species === 13 && this.age % 2.8 > 2) speed *= 2;
         if (this.species === 1 && this.age % 4 > 3) speed *= 2.35;
         if (this.species === 3 && this._nowBlood <= this._totalBlood / 2) speed *= 1.65;
         if (this.species === 4) speed *= .7;

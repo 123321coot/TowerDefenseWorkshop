@@ -36,11 +36,11 @@ const COAL = "#0b1424";
 const STEEL = "#101e32";
 const NAVY = "#1c3048";
 const SLATE = "#2f4a61";
-const IVORY = "#f3e4c2";
-const BRASS = "#e7b66f";
-const TEAL = "#86d4d2";
-const GREY = "#a3b7c2";
-const RARITY = ["#93adb9", "#79be9f", "#7eabd9", "#b797dd", "#e7b66f", "#f39375"];
+const IVORY = "#fff4d9";
+const BRASS = "#ffd388";
+const TEAL = "#a1e3da";
+const GREY = "#c4d6dd";
+const RARITY = ["#93adb9", "#79be9f", "#7eabd9", "#b797dd", "#ffd388", "#f39375"];
 const SLOT_X = [-228, 0, 228];
 const DECK_WIDTH = 692;
 const HEADER_Y = 35;
@@ -139,7 +139,7 @@ export default class BattlePresentation {
     private waveKey = "";
     private readonly usesWeChatHud = cc.sys.platform === cc.sys.WECHAT_GAME && typeof wx !== "undefined";
 
-    constructor(private root: cc.Node, private onPin: (index: number) => void, private onSpeed?: (rate: BattleRate) => void) {
+    constructor(private root: cc.Node, private onPin: (index: number) => void, private onSpeed?: (rate: BattleRate) => void, reroll?: () => void) {
         const ct = root.getChildByName("ct");
         const upper = ct.getChildByName("nodeUp");
         const lower = ct.getChildByName("nodeDown");
@@ -152,16 +152,25 @@ export default class BattlePresentation {
         upper.getChildByName("bgWave").active = false;
         lower.getChildByName("nodeMoney").active = false;
         this.pause = upper.getChildByName("btnSuspend");
+        const pauseIcon=this.pause.getChildByName("Background");
+        if(pauseIcon){
+            skin(pauseIcon,"gold",63,65);
+            const bars=new cc.Node("PauseMark");
+            pauseIcon.addChild(bars);
+            const graph=bars.addComponent(cc.Graphics);
+            graph.fillColor=tint("#653d2a");
+            graph.rect(-13,-12,9,29);graph.rect(4,-12,9,29);graph.fill();
+        }
         this.font = this.title.font;
 
         this.header = makeNode(upper, "BattleHeader", 0, HEADER_Y);
         this.header.setSiblingIndex(upper.getChildByName("nodeFetter").getSiblingIndex() + 1);
-        skin(this.header,"iron",DECK_WIDTH+18,HEADER_HEIGHT+16);
+        skin(this.header,"astrolabe",DECK_WIDTH+18,HEADER_HEIGHT+16);
         const divider = makeNode(this.header, "WaveDivider", 60, 0).addComponent(cc.Graphics);
         divider.fillColor = tint("#48687a", 215);
         divider.rect(0, -26, 1, 53);
         divider.fill();
-        this.wave = this.label(this.header, "WaveCount", "", 125, 17, 118, 22, IVORY);
+        this.wave = this.label(this.header, "WaveCount", "", 125, 17, 118, 24, IVORY);
         this.waveMeter = makeNode(this.header, "WaveMeter", 125, -18).addComponent(cc.Graphics);
         const speedButton = makeNode(this.header, "BattleSpeed", 226, 0);
         speedButton.setContentSize(80, 72);
@@ -174,16 +183,17 @@ export default class BattlePresentation {
 
         this.deck = makeNode(lower, "RecruitmentDeck", 0, 180);
         this.deck.setSiblingIndex(0);
-        skin(this.deck,"cabin",DECK_WIDTH+27,284);
-        this.waiting = art(this.deck,"plaque",0,25,645,101,"ReserveNote");
+        skin(this.deck,"deepCove",DECK_WIDTH+27,284);
+        this.waiting = art(this.deck,"pearl",0,25,645,101,"ReserveNote");
         art(this.waiting,"relic4",-212,4,73,73);
-        lettering(this.waiting,"刷新招募，补充候选英雄",27,1,439,27,cream,ink);
+        lettering(this.waiting,"点此刷新  ·  补充候选英雄",27,1,439,27,cream,ink);
+        if(reroll) this.waiting.on(cc.Node.EventType.TOUCH_END,reroll);
         this.label(this.deck,"ReserveTitle","候补英雄",-305,108,148,24,IVORY,true);
         this.funds = makeNode(this.deck, "BattleFunds", 249, 106);
         this.funds.setContentSize(190, 40);
         const coin = makeNode(this.funds, "SilverMark", -78, 0).addComponent(cc.Graphics);
         markCoin(coin, 11);
-        this.label(this.funds, "FundLabel", "银币", -57, 1, 48, 18, GREY, true);
+        this.label(this.funds, "FundLabel", "银币", -62, 1, 56, 22, GREY, true);
         this.money = this.label(this.funds, "Funds", "", 26, 1, 126, 26, BRASS);
 
         this.commands = [
@@ -193,8 +203,8 @@ export default class BattlePresentation {
         this.tiles = SLOT_X.map((x, index) => this.makeTile(x, index));
 
         this.status = makeNode(lower, "BattleFeedback", 0, 346);
-        skin(this.status,"sea",596,57);
-        this.feedbackText = this.label(this.status, "FeedbackText", "", 0, 0, 552, 22, IVORY);
+        skin(this.status,"inkCase",596,57);
+        this.feedbackText = this.label(this.status, "FeedbackText", "", 0, 0, 552, 24, IVORY);
         this.clearFeedback();
         this.layout();
         this.setWave(0, 0);
@@ -245,7 +255,7 @@ export default class BattlePresentation {
             tile.pinText.string = offer && offer.pinned ? "已保留" : "保留";
             tile.pinText.node.color = tint(offer && offer.pinned ? COAL : GREY);
             if (tile.pin.active) {
-                paintPlate(tile.pinPlate, 72, 27, 5, offer.pinned ? BRASS : NAVY, offer.pinned ? IVORY : "#5f7f92");
+                paintPlate(tile.pinPlate, 81, 28, 4, offer.pinned ? BRASS : NAVY, offer.pinned ? IVORY : "#5f7f92");
             }
             const rarity = offer ? RARITY[Math.max(0, Math.min(RARITY.length - 1, Math.floor(Number(offer.quality) || 0)))] : "#415b71";
             const edge = offer && offer.pinned ? BRASS : rarity;
@@ -336,7 +346,7 @@ export default class BattlePresentation {
         label.overflow = cc.Label.Overflow.SHRINK;
         label.horizontalAlign = left ? cc.Label.HorizontalAlign.LEFT : cc.Label.HorizontalAlign.CENTER;
         label.verticalAlign = cc.Label.VerticalAlign.CENTER;
-        if (this.font) label.font = this.font;
+        if (this.font && fontSize>=27) label.font = this.font;
         label.string = content;
         return label;
     }
@@ -345,8 +355,8 @@ export default class BattlePresentation {
         node.getChildByName("Background").active = false;
         const graphic = makeNode(node, "ConsoleButton", 0, 0);
         const plate = graphic.addComponent(cc.Graphics);
-        const title = this.label(graphic, "Action", text, -105, 0, 151, 25, IVORY, true);
-        const cost = this.label(graphic, "Cost", "", 96, 0, 78, 22, BRASS);
+        const title = this.label(graphic, "Action", text, -114, 2, 160, 27, IVORY, true);
+        const cost = this.label(graphic, "Cost", "", 92, 2, 91, 25, BRASS);
         return { node, plate, cost, title, key: "" };
     }
 
@@ -370,8 +380,8 @@ export default class BattlePresentation {
         tile.setSiblingIndex(0);
         const plate = tile.addComponent(cc.Graphics);
         const badge = makeNode(tile, "PortraitPlate", -63, 0).addComponent(cc.Graphics);
-        const name = this.label(tile, "HeroName", "", -19, 23, 117, 22, IVORY, true);
-        const action = this.label(tile, "HeroAction", "", -19, -4, 118, 18, TEAL, true);
+        const name = this.label(tile, "HeroName", "", -20, 27, 121, 24, IVORY, true);
+        const action = this.label(tile, "HeroAction", "", -20, -2, 121, 21, TEAL, true);
         const body = makeNode(tile, "RecruitTouch", 0, 0);
         body.setContentSize(SLOT_WIDTH, SLOT_HEIGHT);
         const button = portrait.getComponent(cc.Button);
@@ -379,10 +389,10 @@ export default class BattlePresentation {
             if (!button.enabled || !button.interactable || !portrait.activeInHierarchy) return;
             cc.Component.EventHandler.emitEvents(button.clickEvents, { currentTarget: portrait });
         });
-        const pin = makeNode(tile, "KeepOffer", 58, -35);
-        pin.setContentSize(82, 34);
+        const pin = makeNode(tile, "KeepOffer", 55, -34);
+        pin.setContentSize(93, 36);
         const pinPlate = pin.addComponent(cc.Graphics);
-        const pinText = this.label(pin, "KeepOfferLabel", "", 0, 0, 65, 17, GREY);
+        const pinText = this.label(pin, "KeepOfferLabel", "", 0, 0, 75, 20, GREY);
         pin.on(cc.Node.EventType.TOUCH_END, (event: cc.Event.EventTouch) => {
             event.stopPropagation();
             this.onPin(index);

@@ -14,7 +14,7 @@ import Monster from "./Monster";
 import { BattlePlan, getBattlePlan } from "./BattlePlans";
 import { drawRecruitment, recruitmentCost, RecruitmentHero, ReservedOffer } from "./BattleRecruitment";
 import BattlePresentation, { RecruitmentOfferView } from "./BattlePresentation";
-import { releaseBattleTheatre, setBattleTheatre } from "./BattleTheatre";
+import { releaseBattleTheatre, setBattleTheatre, colorNightSea } from "./BattleTheatre";
 import BattleClock, { BattleRate } from "./BattleClock";
 import { getMonsterPrefabPath } from "./MonsterAppearance";
 import BattleCommandDisplay from "./BattleCommandDisplay";
@@ -25,6 +25,9 @@ import { beasts, beastOf, captains, currents, logbook, relicDraft, relics, saveL
 import { chooseRelic, discard, picture, showDebrief } from "./VoyageView";
 import { bindPress } from "./CampaignPresentation";
 import { defaultWarship, getSelectedWarship, getWarshipHull, Warship, warships } from "./Warships";
+import { NightOptions, wakeBook, writeWake, nightWave, titans, raiders, pilots } from "./StarWake";
+import TideCannon from "./TideCannon";
+import { nightEnd, choosePass } from "./NightHarbor";
 
 const { ccclass, property } = cc._decorator;
 
@@ -204,6 +207,29 @@ export default class UIBattle extends UIBase {
     private lastTip = 0;
     private damageCount = 0;
     public lightEffects = false;
+    private cannon:TideCannon=null;
+    private night:NightOptions=null;
+    private danger=false;
+    private aid=false;
+
+    private loadGuns(){
+        this.cannon=new TideCannon({
+            root:this.node,clock:this.battleClock,enemies:this.nodeMonsterBirth,night:!!this.night,
+            pilot:this.night?this.night.pilot:wakeBook().pilot,
+            focus:()=>this.priorityTarget,light:()=>this.lightEffects,
+            blocked:()=>this._isBattleEnd||this.choosing||this.hidden||cc.director.isPaused(),
+            hint:s=>this._battlePresentation.feedback(s),
+            silver:n=>this.grantSilver(n),
+            repair:f=>this.backBlood(Math.ceil(f*this._heroAllBlood)),
+            disaster:i=>{
+                if(i===1)this.orderReady=Math.max(this.orderReady,this.battleClock.nowMs)+5000;
+                const damage=Math.ceil(this._heroAllBlood*[.16,.12,.22][i]);
+                this._battlePresentation.feedback(titans[i].attack+"  ·  "+titans[i].effect,"warning");
+                if(this.getTotalShieldBlood()>0)this.setShieldBlood(damage);
+                else this.hurtHeroUpdateBlood(damage);
+            }
+        });
+    }
 
     private initVoyage(endless: boolean) {
         this.survival = endless;
@@ -222,18 +248,23 @@ export default class UIBattle extends UIBase {
             cc.game.on(cc.game.EVENT_SHOW, this.restoreVoyage, this);
         }
         if (this.captain < 0) return;
+        this.loadGuns();
+        if(this.night){
+            this.grantSilver(25);
+            this.labLevelName.string="逐鲸夜航";
+        }
         if (endless) {
             this.grantSilver(currents[this.voyageDay % currents.length].start);
             this.labLevelName.string = "无尽远征";
         }
         const captain = captains[this.captain];
         // At the outer edge of the battlefield, clear of the deployment slots and capsule.
-        const node = this.orderButton = art(this.node,"ruby",0,0,128,152,"CaptainOrder");
+        const node = this.orderButton = art(this.node,"leaf",0,0,128,152,"CaptainOrder");
         node.zIndex = 400;
         this.alignOrder();
-        picture(node, "Officer", 0, 24, 88, "voyage/chief" + this.captain);
-        lettering(node,captain.order,0,-24,114,22,cream,ink);
-        this.orderTime = lettering(node,"",0,-48,110,19,"#fff0a8",ink);
+        picture(node, "Officer", 0, 33, 98, "voyage/chief" + this.captain);
+        lettering(node,captain.order,0,-22,116,24,cream);
+        this.orderTime = lettering(node,"",0,-49,110,21,"#ffe09a");
         bindPress(node, () => this.issueOrder());
         this.updateOrder();
         this.node.on(cc.Node.EventType.SIZE_CHANGED, this.alignOrder, this);
@@ -247,6 +278,7 @@ export default class UIBattle extends UIBase {
     }
 
     private hideVoyage() {
+        this.cannon?.cancel();
         this.hidden = !this._isBattleEnd && !this.choosing && !cc.director.isPaused();
     }
 
@@ -264,7 +296,7 @@ export default class UIBattle extends UIBase {
         if (cd === this.lastTick) return;
         this.lastTick = cd;
         this.orderTime.string = cd ? cd + " 秒" : "点击施放";
-        changeArt(this.orderButton,cd?"sea":"ruby");
+        changeArt(this.orderButton,cd?"pearl":"leaf");
         this.orderButton.opacity = cd ? 216 : 255;
     }
 
@@ -332,8 +364,8 @@ export default class UIBattle extends UIBase {
         this.priority = clear ? null : monster;
         this.priorityId = monster.encounter;
         if (this.priority) monster.markPriority(true);
-        const species = beasts[monster.species];
-        this._battlePresentation.feedback(clear ? "已恢复自动索敌" : species ? "集火" + species.name + " · " + species.tip : "指定集火 · 再点一次取消");
+        const species = beasts[monster.species]||raiders[monster.species-9];
+        this._battlePresentation.feedback(clear ? "已恢复自动索敌" : species ? "集火" + species.name + " · " + species.tip : "已集火 · 点左侧炮手轰击目标");
     }
 
     public get priorityTarget(): Monster | undefined {
@@ -349,15 +381,22 @@ export default class UIBattle extends UIBase {
 
     public scaleStrike(amount: number, boss: boolean) {
         if (this.captain < 0) return amount;
-        const scale = (1 + .12 * this.powers[0] + (this.captain === 0 ? .05 : 0)) * (boss ? 1 + .35 * this.powers[6] : 1);
+        const risk=this.night?this.cannon.score.risk:0;
+        const scale = (1 + .12 * this.powers[0] + .15*risk + (this.captain === 0 ? .05 : 0)) * (boss ? 1 + .35 * this.powers[6] : 1)
+            * (boss && this.cannon?.guarding ? .42 : 1);
         return amount > 0 ? Math.max(1, Math.round(amount * scale)) : 0;
     }
 
     public enemyFelled(m: Monster) {
+        this.cannon?.killed(m);
+        if(m.isBossEncounter)this.hideBossBlood();
         if (this.priority === m) this.priority = null;
         this.victories++;
         if (this.captain >= 0 && m.isBossEncounter) trackMission("boss");
-        if (m.species < 0) return;
+        if(this.night&&m.isBossEncounter){
+            writeWake({seen:wakeBook().seen|(1<<(m.species-6))});return;
+        }
+        if (m.species < 0 || m.species >= beasts.length) return;
         trackMission("beast");
         const bit = 1 << m.species;
         if (!(logbook().catalog & bit)) saveLog({ catalog: logbook().catalog | bit });
@@ -365,6 +404,7 @@ export default class UIBattle extends UIBase {
     }
 
     private creatureIndex(wave: number) {
+        if(this.night)return -1;
         return this.survival ? (this.voyageDay + wave) % beasts.length : beastOf(this._nowGameLevel, wave);
     }
 
@@ -374,9 +414,24 @@ export default class UIBattle extends UIBase {
         if (this.captain < 0) { this.startWave(); return; }
         const regen = this.powers[3] * .03 + (this.captain === 1 ? .02 : 0);
         if (regen > 0) this.backBlood(Math.ceil(this._heroAllBlood * regen));
-        if (this.cleared !== 2 && this.cleared % 5 !== 0) { this.startWave(); return; }
         const run = this._battleRun;
-        const next = beasts[this.creatureIndex(this.cleared + 1)];
+        if(this.night&&this.cleared%3===0){
+            this.choosing=true;
+            this.cannon.cancel();
+            this.interruption=choosePass(this.node,this.cleared,this._playerNowBlood/this._heroAllBlood,risk=>{
+                if(!this.isBattleActive(run)||!this.choosing)return;
+                this.interruption=null;this.choosing=false;
+                cc.director.resume();
+                this.danger=risk;this.aid=!risk;
+                if(risk)this.cannon.score.risk++;
+                else {this.backBlood(Math.round(this._heroAllBlood*.25));this.grantSilver(25)}
+                this.startWave();
+            });
+            cc.director.pause();return;
+        }
+        if (this.night ? this.cleared%3!==1 : this.cleared !== 2 && this.cleared % 5 !== 0) { this.startWave(); return; }
+        this.cannon?.cancel();
+        const next = this.night ? raiders[Math.floor(this.cleared/3)] : beasts[this.creatureIndex(this.cleared + 1)];
         this.choosing = true;
         this.interruption = chooseRelic(this.node, this.cleared, relicDraft(this.powers), next.name + " · " + next.tip, id => {
             if (!this.isBattleActive(run) || !this.choosing) return;
@@ -417,10 +472,21 @@ export default class UIBattle extends UIBase {
             });
     }
 
+    private settleNight(reason?:string){
+        const opt=this.night;
+        this.cannon.dispose();
+        AudioMgr.playEffect(this.cleared===9?MusicPath.BATTLEWIN:MusicPath.BATTLEFAIL);
+        this.interruption=nightEnd(this.node,opt,this.cannon.score,this.cleared,this._playerNowBlood/this._heroAllBlood,reason,
+            ()=>UIManager.ShowForm(UIPath.UIBattle,10004,false,false,undefined,"standard",false,opt),
+            ()=>{GameEvent.dispatchEvent(Msg.OPEN_MAIN_VIEW);UIManager.closeOther()});
+    }
+
     public OnShow(...argList) {
 
         AudioMgr.playBattleMusic();
         this.stopBattleCallbacks();
+        this.night=argList[6]&&pilots[argList[6].pilot]?{pilot:argList[6].pilot,high:!!argList[6].high&&!!wakeBook().clears}:null;
+        this.danger=this.aid=false;
         this._battlePlan = getBattlePlan(argList[4]);
         this._fetterMap = {};
         this._heroStarMap = {}; // 英雄身的星级
@@ -438,10 +504,12 @@ export default class UIBattle extends UIBase {
 
         let isGuild = argList[2]; // 是否新手引导
         this._isGuideBattle = !!isGuild;
-        this._warship = this._isGuideBattle ? defaultWarship : getSelectedWarship();
+        this._warship = this._isGuideBattle || this.night ? defaultWarship : getSelectedWarship();
         if (!this._battlePresentation) {
             this._battlePresentation = new BattlePresentation(this.node, index => this.toggleReservedOffer(index),
-                rate => this.setBattleRate(rate));
+                rate => this.setBattleRate(rate), () => {
+                    if (!this._isGuideBattle && !this.choosing && !this.hidden && !cc.director.isPaused()) this.refreshRecruitment();
+                });
         }
         if (!this._commandDisplay) {
             this._commandDisplay = new BattleCommandDisplay(this.heroClickArr, this.heroAnimArr[0].parent,
@@ -507,11 +575,12 @@ export default class UIBattle extends UIBase {
         this._battleHeroList = [];
         this.pbPlayer.progress = 1;
         this._nowGameLevel = argList[0];
-        setBattleTheatre(this.node, this._nowGameLevel, this._isCopyBattle);
+        setBattleTheatre(this.node, this._nowGameLevel, this._isCopyBattle, !!this.night);
 
         this.loadShield();
 
         this.getHaveHeroData();
+        if(this.night)this._haveHeroList=Array.from({length:12},(_,i)=>({id:101003+i*1000,count:1}));
         this.initHeroStand(this._unlockIndex);
 
         this.initRefreshAndUp();
@@ -527,7 +596,7 @@ export default class UIBattle extends UIBase {
         this.hideBossBlood();
 
         let levelCfg = DLocal.GetCfgData("zongguanqia")[this._nowGameLevel];
-        this.labLevelName.string = levelCfg.gqmc;
+        this.labLevelName.string = this._isCopyBattle ? "逆水行舟" : levelCfg.gqmc;
         this.initVoyage(argList[5] === true);
         if (!this._isGuideBattle) this.updateMonsterStartFunc();
         this.prepareWarshipCannon();
@@ -600,6 +669,7 @@ export default class UIBattle extends UIBase {
             allHeroBlood += DLocal.GetCfgData("tfyingxiong")[heroId].yx_hp;
         }
         this._playerNowBlood = getWarshipHull(DLocal.getWarshipBaseBlood() + allHeroBlood, this._battlePlan.hull, this._warship);
+        if(this.night)this._playerNowBlood=9200;
         this._heroAllBlood = this._playerNowBlood;
         this.updateBlood();
     }
@@ -702,7 +772,10 @@ export default class UIBattle extends UIBase {
         UIManager.CloseForm(UIPath.UIBattleHeroInfo);
         UIManager.CloseForm(UIPath.UIBattleQuit);
         if (this.orderButton) this.orderButton.active = false;
-        if (this.survival) {
+        this.cannon?.dispose();
+        if(this.night){
+            this.settleNight(reason);
+        }else if (this.survival) {
             this.finishVoyage(reason);
         } else if (this._isCopyBattle) {
             UIManager.ShowForm(UIPath.UIBattleCopyResults, false, []);
@@ -722,6 +795,7 @@ export default class UIBattle extends UIBase {
     }
 
     private get totalWaves(): number {
+        if(this.night)return 9;
         const level = DLocal.GetCfgData("zongguanqia")[this._nowGameLevel];
         return level.gq_id_last - level.gq_id_first + 1;
     }
@@ -741,6 +815,7 @@ export default class UIBattle extends UIBase {
             planId: this._battlePlan.id,
             shipTitle: this._warship.attackIntervalMs > 0 ? this._warship.title : undefined,
             captain: captains[this.captain]?.name, orders: this.orders, enemies: this.victories,
+            streak:this.cannon?.score.peak,shots:this.cannon?.score.shots,
             cannonShots: this._warshipShots,
             newShip: warships.find(ship => ship.unlockLevel === this._nowGameLevel && !DLocal.getLevelReward(ship.unlockLevel))?.title,
         };
@@ -759,6 +834,7 @@ export default class UIBattle extends UIBase {
 
     // 更新boss血条
     updateBossBlood(bossBloodPrecent) {
+        if(bossBloodPrecent<=0){this.hideBossBlood();return}
         if (this.nodeBoss.active != true) {
             this.nodeBoss.active = true;
         }
@@ -1043,12 +1119,13 @@ export default class UIBattle extends UIBase {
     public pauseSummary() {
         const title = this.labLevelName.string + "   /   第 " + this._waveIdx + " 波   /   击败 " + this.victories;
         const collected = relics.map((r,i) => this.powers[i] ? r.name + (this.powers[i] > 1 ? " ×" + this.powers[i] : "") : "").filter(Boolean);
-        return { title, relics: collected.join("   ·   ") };
+        const fire=this.cannon?"开炮 "+this.cannon.score.shots+" 次  ·  最高 "+this.cannon.score.peak+" 连破":"";
+        return { title, relics: collected.join("   ·   ") || fire };
     }
 
     public restartFromPause() {
         if (this._isBattleEnd || this.choosing || this._isGuideBattle) return;
-        UIManager.ShowForm(UIPath.UIBattle, this._nowGameLevel, this._isCopyBattle, false, undefined, this._battlePlan.id, this.survival);
+        UIManager.ShowForm(UIPath.UIBattle, this._nowGameLevel, this._isCopyBattle, false, undefined, this._battlePlan.id, this.survival,this.night);
     }
 
     private prepareWarshipCannon() {
@@ -1168,12 +1245,20 @@ export default class UIBattle extends UIBase {
     private startWave() {
         const chapter = DLocal.GetCfgData("zongguanqia")[this._nowGameLevel];
         const waveId = chapter.gq_id_first + this._waveIdx;
-        const row = this.survival ? survivalRow(this._waveIdx + 1, this.voyageDay) : DLocal.GetCfgData("guanqia")[waveId];
+        const row = this.night?nightWave(this._waveIdx+1,this.night.high,this.danger):this.survival ? survivalRow(this._waveIdx + 1, this.voyageDay) : DLocal.GetCfgData("guanqia")[waveId];
         const run = this._battleRun;
         this._waveArrivalsPending = true;
         this._waveIdx++;
         this._monsterZIndex = 300;
         if (this.captain === 3) this.grantSilver(4);
+        if(this.night){
+            this.cannon.wave(this._waveIdx);
+            const zone=Math.floor((this._waveIdx-1)/3);
+            colorNightSea(this.node,zone,this.danger);
+            this.labLevelName.string=(this._waveIdx%3===0? titans[zone].name:["遗迹入口","雷雾环礁","龙眠神殿"][zone])+(this.danger?" · 风眼":this.aid?" · 顺流":"");
+            if(this.aid)this.addUltimateShield(this._heroAllBlood*.1,14000);
+            if(this._waveIdx>1&&this._waveIdx%3===1)this.orderReady=0;
+        }
         if (this.powers[8]) this.addUltimateShield(this._heroAllBlood * .07 * this.powers[8], 14000);
         if (this.survival && this._waveIdx % 5 === 1) {
             const region = Math.floor((this._waveIdx - 1) / 5) % 5;
@@ -1198,7 +1283,7 @@ export default class UIBattle extends UIBase {
             this.monster(row.guai02_id, row.guai02_gjjg, Utils.getRandomInt(row.guai02_min, row.guai02_max),
                 row.guai02_atk_fw, row.guai02_hp, row.guai02_atk, row.add02_num, row.guai02_ys, done);
         };
-        const bossWave = (this.survival || waveId === chapter.gq_id_last) && Number(row.guanqia) !== 1 && Number(row.boss_id) > 0;
+        const bossWave = (this.night || this.survival || waveId === chapter.gq_id_last) && Number(row.guanqia) !== 1 && Number(row.boss_id) > 0;
         if (bossWave) {
             let groups = 2;
             const groupComplete = () => { if (--groups === 0) complete(); };
@@ -1235,7 +1320,10 @@ export default class UIBattle extends UIBase {
             }
             this._monsterBattleArr[monsterid].push(insMonster);
 
-            const species = loadCount === monsterCount ? beast : -1;
+            const titan=this.night&&isBoss?Math.floor((this._waveIdx-1)/3):-1;
+            const sector=Math.floor((this._waveIdx-1)/3);
+            const species = titan>=0 ? 6+titan : this.night ? 9+sector+(attackState===0?0:3)
+                : loadCount === monsterCount ? beast : -1;
             let lane = Utils.getRandomInt(0, 7);
             if (lane === this.lastLane) lane = (lane + 3) % 8;
             this.lastLane = lane;
@@ -1251,10 +1339,13 @@ export default class UIBattle extends UIBase {
             monster.setBattleCtr(this, monsterid, insMonster, isBoss, bounty, speed, monsterAttack, species,
                 this._battlePresentation.enemyEntryY(this.nodeMonsterBirth, isBoss));
             monster.setAttackTime(attackTime);
-            monster.initBloodAndHurt(species < 0 ? monsterHp : Math.round(monsterHp * (this.survival ? 1.8 : 1.35)));
-            if (species >= 0) {
+            monster.initBloodAndHurt(species < 0 || species>=6 || isBoss ? monsterHp : Math.round(monsterHp * (this.survival ? 1.8 : 1.35)));
+            if(titan>=0){
+                this.cannon.register(monster,titan);
+                this._battlePresentation.feedback(titans[titan].name+"  ·  红圈出现时开炮","warning");
+            }else if (species >= 0 && species<beasts.length) {
                 const b = beasts[species];
-                this._battlePresentation.feedback(this._waveIdx === 1 ? b.name + "来袭 · 点击敌人集火" : b.name + " · " + b.tip, "warning");
+                this._battlePresentation.feedback(this._waveIdx === 1 ? "点敌人集火 · 拖左侧炮手瞄准" : b.name + " · " + b.tip, "warning");
             }
             const spawnId = monster.encounter;
             monster.setAttackState(attackState, (nowMonsterAttack) => {
@@ -1301,11 +1392,15 @@ export default class UIBattle extends UIBase {
 
             loadCount--;
             if (loadCount > 0) {
-                this.battleClock.after(this, loadMonsterFunc, this.survival ? Utils.getRandomInt(470, 850) : Utils.getRandomInt(700, 1400));
+                this.battleClock.after(this, loadMonsterFunc, this.night?Utils.getRandomInt(425,660):this.survival ? Utils.getRandomInt(470, 850) : Utils.getRandomInt(700, 1400));
             } else if (finishFunc) {
                 finishFunc();
             }
             if (this.lightEffects) return;
+            if (this.night) {
+                this.cannon.splash(node,isBoss);
+                return;
+            }
             const position = node.position;
             try {
                 this.createTransmit(transmit => { transmit.position = position; });
@@ -1453,7 +1548,8 @@ export default class UIBattle extends UIBase {
         }
 
         if (this.orderButton) this.orderButton.active = false;
-        if (this.captain >= 0 && !(logbook().medals & (1 << this.captain))) {
+        this.cannon?.dispose();
+        if (!this.night && this.captain >= 0 && !(logbook().medals & (1 << this.captain))) {
             saveLog({ medals: logbook().medals | (1 << this.captain) });
         }
         this._isBattleEnd = true;
@@ -1465,18 +1561,14 @@ export default class UIBattle extends UIBase {
         UIManager.CloseForm(UIPath.UIBattleHeroInfo);
         UIManager.CloseForm(UIPath.UIBattleQuit);
 
+        if(this.night){this.cleared=9;this.settleNight();return}
         const run = this._battleRun;
         const levelId = this._nowGameLevel;
         const report = this.battleReport();
         const resultPath = this._isCopyBattle ? UIPath.UIBattleCopyResults : UIPath.UIBattleResults;
         if (UIManager.isOpenViewByName(resultPath)) return;
         const copyRewards = this._isCopyBattle ? calculateBattleRewards(levelId, true) : null;
-        if (this._isCopyBattle) {
-            const copyNum = DLocal.getCopySLNum();
-            if (copyNum > 0) DLocal.setCopySLNum(copyNum - 1);
-            GameEvent.dispatchEvent(Msg.UPDATE_COPY_COUNT);
-        }
-
+        // Consume a daily attempt together with the rewards on the result screen.
         this._settlementTimer = setTimeout(() => {
             if (run !== this._battleRun || !cc.isValid(this.node, true)) return;
             this._settlementTimer = null;
@@ -2053,6 +2145,7 @@ export default class UIBattle extends UIBase {
     OnUpdate(dt) {
         if (this._isBattleEnd) return;
         this.battleClock.advance(Math.min(.1, dt));
+        this.cannon?.tick();
         this.updateMonsterWaveFunc();
         if (!this._isBattleEnd && this.battleClock.nowMs >= this.nextBadge) {
             this.nextBadge = this.battleClock.nowMs + 120;
@@ -2192,6 +2285,9 @@ export default class UIBattle extends UIBase {
     }
 
     private stopBattleCallbacks() {
+        this.cannon?.dispose();
+        this.cannon=null;
+        this.night=null;
         cc.game.off(cc.game.EVENT_HIDE, this.hideVoyage, this);
         cc.game.off(cc.game.EVENT_SHOW, this.restoreVoyage, this);
         this.node.off(cc.Node.EventType.SIZE_CHANGED, this.alignOrder, this);

@@ -97,10 +97,10 @@ export class NoticeBoard {
     private icon: cc.Sprite;
     private day = -1;
     constructor(parent: cc.Node, x: number, y: number) {
-        const fleet = art(parent,"ticket",x,y,355,117,"DailyBoard");
-        this.icon = picture(fleet, "SeaBounty", -121, 0, 98, "voyage/beast" + todayIndex() % 6);
-        this.name = lettering(fleet,"",44,16,206,26,ink,"",cc.Label.HorizontalAlign.LEFT);
-        this.tip = label(fleet,"",44,-19,206,21,brown);
+        const fleet = art(parent,"dune",x,y,350,114,"DailyBoard");
+        this.icon = picture(fleet, "SeaBounty", -111, 0, 92, "voyage/beast" + todayIndex() % 6);
+        this.name = lettering(fleet,"",53,19,221,28,ink,"",cc.Label.HorizontalAlign.LEFT);
+        this.tip = label(fleet,"",53,-19,221,24,brown);
         bindPress(fleet, () => showMissions(() => this.refresh()));
         this.refresh();
     }

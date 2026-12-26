@@ -238,59 +238,27 @@ export default class UITask extends UIBase {
             this.sortAchievementFunc(3);
             // this.sortAchievementFunc(4);
         }
-        this.loadAchievementReward(1);
+        this.welfareScroll.scrollToTop(0);
+        this.loadAchievementReward(2);
     }
 
     // 排序成就奖励
     sortAchievementFunc(index) {
         let achievementRecvTaskState = DLocal.getAchievementRecvTaskData();
         let taskRecvData = DLocal.getAchievementTaskRecv();
-        this._achievementMap[index].sort((itemA, itemB) => {
-            let taskCfgA = DLocal.GetCfgData("leijifuli")[itemA];
-            let taskCfgB = DLocal.GetCfgData("leijifuli")[itemB];
-            if (achievementRecvTaskState[itemA] && achievementRecvTaskState[itemB]) {
-                if (taskCfgA.id > taskCfgB.id) {
-                    return -1;
-                } else {
-                    return 1;
-                }
-            } else if (achievementRecvTaskState[itemA] == 1 && achievementRecvTaskState[itemB] != 1) {
-                return 1;
-            } else if (achievementRecvTaskState[itemA] != 1 && achievementRecvTaskState[itemB] == 1) {
-                return -1;
-            } else {
-                if (!taskRecvData[taskCfgA.sj_lx]) {
-                    taskRecvData[taskCfgA.sj_lx] = {};
-                    taskRecvData[taskCfgA.sj_lx].count = 0;
-                }
-                if (!taskRecvData[taskCfgB.sj_lx]) {
-                    taskRecvData[taskCfgB.sj_lx] = {};
-                    taskRecvData[taskCfgB.sj_lx].count = 0;
-                }
-                if (taskCfgA.jl_cs <= taskRecvData[taskCfgA.sj_lx].count && taskCfgB.jl_cs <= taskRecvData[taskCfgB.sj_lx].count) {
-                    if (taskCfgA.id > taskCfgB.id) {
-                        return -1;
-                    } else {
-                        return 1;
-                    }
-                } else if (taskCfgA.jl_cs <= taskRecvData[taskCfgA.sj_lx].count && taskCfgB.jl_cs > taskRecvData[taskCfgB.sj_lx].count) {
-                    return -1;
-                } else if (taskCfgA.jl_cs > taskRecvData[taskCfgA.sj_lx].count && taskCfgB.jl_cs <= taskRecvData[taskCfgB.sj_lx].count) {
-                    return 1;
-                } else {
-                    if (taskCfgA.id > taskCfgB.id) {
-                        return -1;
-                    } else {
-                        return 1;
-                    }
-                }
-            }
-        });
-
+        const config = DLocal.GetCfgData("leijifuli");
+        const priority = item => {
+            if (achievementRecvTaskState[item.id] === 1) return 2;
+            const progress = taskRecvData[item.sj_lx];
+            return progress && progress.count >= item.jl_cs ? 0 : 1;
+        };
+        this._achievementMap[index].sort((a, b) =>
+            priority(config[a]) - priority(config[b]) || config[a].id - config[b].id);
     }
 
     // 加载成就奖励数据
     loadAchievementReward(dataType) {
+        this._selectIdx = dataType;
         let taskData = DLocal.getAchievementTaskRecv();
         this.tableviewWelfare.init(this._achievementMap[dataType], this, taskData)
     }
@@ -337,19 +305,15 @@ export default class UITask extends UIBase {
             this.nodeTask.active = false;
             this.nodeWelfare.active = true;
         } else if (btnName == "tgWelfare1") {
-            this._selectIdx = 1;
             this.welfareScroll.scrollToTop(0.1);
             this.loadAchievementReward(2);
         } else if (btnName == "tgWelfare2") {
-            this._selectIdx = 2;
             this.welfareScroll.scrollToTop(0.1);
             this.loadAchievementReward(1);
         } else if (btnName == "tgWelfare3") {
-            this._selectIdx = 3;
             this.welfareScroll.scrollToTop(0.1);
             this.loadAchievementReward(3);
         } else if (btnName == "tgWelfare4") {
-            this._selectIdx = 4;
             this.welfareScroll.scrollToTop(0.1);
             this.loadAchievementReward(4);
         }

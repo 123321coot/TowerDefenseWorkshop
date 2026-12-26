@@ -41,7 +41,7 @@ export default class UILevel extends UIBase {
         anchor.bottom = 33;
     }
 
-    public OnShow(chapterIdx: number) {
+    public OnShow(chapterIdx: number, nextStage?: number) {
         this.closeDirectory();
         this.unschedule(this.focusLatest);
         const levels = DLocal.getAllLevelList(chapterIdx) || [];
@@ -57,6 +57,10 @@ export default class UILevel extends UIBase {
         this.tableviewMap.init(rows, this, { atlas: this.levelAtlas }, () => {
             this.scheduleOnce(this.focusLatest, 0.2);
         }, true);
+        // Attach the map first. Otherwise a cold map load covers the cached ship selection.
+        if (nextStage && nextStage === this._nowLevel && this._stages.indexOf(nextStage) >= 0) {
+            UIManager.ShowForm(UIPath.UIChapterInfo, nextStage);
+        }
     }
 
     OnClick(btnName: string) {

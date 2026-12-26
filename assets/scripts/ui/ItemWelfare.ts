@@ -133,6 +133,10 @@ export default class ItemTask extends ItemBase {
     // 按钮回调
     OnClick(btnName, btnNode, eventData) {
         if (btnName == "btnRecv") { // 领取
+            const task = DLocal.GetCfgData("leijifuli")[this._taskId];
+            if (!task || DLocal.getAchievementRecvTaskData()[this._taskId] === 1) return;
+            const progress = DLocal.getAchievementTaskRecv()[task.sj_lx];
+            if (!progress || progress.count < task.jl_cs) return;
             DLocal.setAchievementState(this._taskId, 1);
             this.updateReward(this._taskId);
             GameEvent.dispatchEvent(Msg.UPDATE_ACHIEVEMENT);

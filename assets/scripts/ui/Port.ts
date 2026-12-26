@@ -2,7 +2,11 @@ import { bindPress, colors as c, plate, tintLabel } from "./CampaignPresentation
 import { captains, logbook } from "./Voyage";
 import { captainRoom, picture, putArt } from "./VoyageView";
 import { NoticeBoard } from "./Commissions";
-import { art, skin, type, lettering, ink, cream, sparkle, useFont } from "./Wharf";
+import { art, skin, type, lettering, ink, cream, useFont, changeArt } from "./Wharf";
+import { wakeBook, writeWake } from "./StarWake";
+import { nightChart } from "./NightHarbor";
+import UIManager from "../manage/UIManager";
+import { UIPath } from "../common/UIPath";
 import DLocal from "../data/DLocal";
 
 const center = cc.Label.HorizontalAlign.CENTER;
@@ -101,31 +105,34 @@ export class PortTabs {
         top.getComponent(cc.Widget).top = 75 + safe.top;
         bottom.getComponent(cc.Widget).bottom = safe.bottom;
         for (const key of ["zybk_bg","bgIcon","nodeHero","bgDiamonds"]) top.getChildByName(key).active = false;
-        const frame = art(top, "plaque", -245, 0, 218, 90, "Wallet");
+        const frame = art(top, "inkCase", -250, 0, 214, 92, "Wallet");
         frame.setSiblingIndex(0);
-        art(top,"iron",-303,1,114,114);
-        this.badge = picture(top, "Portrait", -303, 5, 92, "voyage/chief" + logbook().captain);
-        this.captainName = lettering(top, "", -194, 15, 93, 26, cream,ink);
-        lettering(top, "舰长室", -194,-17,94,20,"#ffe091",ink);
+        this.badge = picture(top, "Portrait", -306, 8, 97, "voyage/chief" + logbook().captain);
+        this.captainName = lettering(top, "", -202, 16, 101, 28, cream);
+        lettering(top, "舰长室", -202,-17,104,23,"#a4d9d5");
         const open = new cc.Node("OpenCaptain");
         top.addChild(open);
         open.setPosition(-252, 0);
         open.setContentSize(208, 98);
         bindPress(open, () => captainRoom(() => this.refresh()));
         ["Gold", "Diamonds"].forEach((key,i) => {
-            const x = -62 + i * 155;
-            const holder = art(top,"slate",x,0,150,65,"Purse");
+            const x = -56 + i * 157;
+            const holder = art(top,"slateBlue",x,0,150,65,"Purse");
             holder.setSiblingIndex(1);
             const icon = top.getChildByName(key === "Gold" ? "imgIcon" : "imgDiamonds");
             icon.setPosition(x - 49, 0);
-            icon.scale = .83;
+            skin(icon,"portIcon"+(13+i),43,43);
+            icon.scale=1;
             const btn = top.getChildByName("btn" + key);
             btn.setPosition(x, 0);
             btn.setContentSize(148, 77);
-            btn.getChildByName("Background").setPosition(56, -15);
+            btn.getChildByName("Background").active=false;
+            lettering(btn,"+",57,1,25,25,"#95d6c4");
             const value = texts[i];
-            value.node.setPosition(x + 9, 0);
-            value.fontSize = 26;
+            value.node.setPosition(x + 6, 1);
+            value.fontSize = 27;
+            const rim=value.node.getComponent(cc.LabelOutline);
+            if(rim)rim.enabled=false;
             value.lineHeight = 35;
             value.overflow = cc.Label.Overflow.SHRINK;
             value.node.setContentSize(86, 42);
@@ -135,23 +142,23 @@ export class PortTabs {
         });
         const nodes = bottom.getChildByName("node1");
         for (const child of nodes.children) if (child.getComponent(cc.Sprite)) child.active = false;
-        const strip = art(bottom,"rail",0,65-safe.bottom/2,Math.max(750,cc.Canvas.instance.node.width),132+safe.bottom,"Dock");
+        const strip = plate(bottom,"Dock",0,65-safe.bottom/2,Math.max(750,cc.Canvas.instance.node.width),132+safe.bottom,"#112c3e",undefined,0);
         strip.setSiblingIndex(0);
-        const shade = plate(strip,"Shadow",0,-13,strip.width,strip.height-26,"#2b192b",undefined,0);
-        shade.opacity = 189;
-        this.selected = art(nodes,"pendant",0,72,131,151,"Selected");
+        plate(strip,"DockEdge",0,strip.height/2-1,strip.width,3,"#759693",undefined,0);
+        this.selected = art(nodes,"deepCove",0,69,132,125,"Selected");
+        plate(this.selected,"Mark",0,59,88,5,"#efbc74",undefined,2);
         this.selected.setSiblingIndex(0);
         const names = ["商城","英雄","港口","副本","无尽"];
         icons.forEach((icon,i) => {
             const x = (i - 2) * 148;
             tabs[i].active = false;
             icon.setPosition(x, 81);
-            if (i===2 || i===4) skin(icon,i===2?"sail":"whirl",83,83);
+            skin(icon,"portIcon"+i,73,73);
             icon.scale = .78;
             const btn = nodes.getChildByName(["btnShop","btnHero","btnMain","btnCopy","btnEndless"][i]);
             btn.setPosition(x, 66);
             btn.setContentSize(142, 125);
-            this.tags.push(lettering(bottom,names[i],x,29,114,24,cream,"#241225"));
+            this.tags.push(lettering(bottom,names[i],x,26,114,25,cream));
         });
         this.refresh();
     }
@@ -167,15 +174,19 @@ export class PortTabs {
     show(index: number) {
         this.selected.x = (index - 2) * 148;
         this.tags.forEach((tag,i) => {
-            tintLabel(tag, index === i ? "#ffe597" : "#edceab");
-            this.icons[i].scale = i === index ? .94 : .76;
-            this.icons[i].y = i === index ? 91 : 80;
+            tintLabel(tag, index === i ? "#ffcf83" : "#c7ddde");
+            this.icons[i].scale = i === index ? .91 : .76;
+            this.icons[i].y = i === index ? 84 : 79;
         });
         this.refresh();
     }
 }
 
 export class PortHome {
+    public fold: () => void;
+    private officer:cc.Sprite;
+    private lastPilot=-1;
+    private dispatch:cc.Label;
     private portName: cc.Label;
     private stageName: cc.Label;
     private board: NoticeBoard;
@@ -188,11 +199,15 @@ export class PortHome {
         const size = cc.Canvas.instance.node.getContentSize();
         bg.getChildByName("bgmain").active = false;
         plate(bg, "Sea", 0, 0, 1500, 2500, c.backdrop, undefined, 0);
-        const harbor = picture(bg, "Harbor", 0, 0, 750, "voyage/harbor").node;
+        const book=wakeBook();
+        const harbor = picture(bg, "Harbor", 0, 0, 750, book.daylight?"voyage/harbor":"voyage/whales").node;
         const layout = () => {
             const height = root.height || size.height;
-            harbor.setContentSize(Math.max(root.width || size.width, height * .525), Math.max(height, 1210));
-            harbor.y = 0;
+            // The artwork is 2:3. Keep the subject above the controls even on 16:9 screens.
+            const visible = height-625-safe.bottom;
+            const w=Math.ceil(Math.max(root.width||size.width,(height-safe.bottom-448)/1.5));
+            harbor.setContentSize(w,Math.ceil(w*1.5));
+            harbor.y=Math.round(height/2-harbor.height/2+Math.max(0,harbor.height*.694-visible));
         };
         layout();
         root.on(cc.Node.EventType.SIZE_CHANGED, layout);
@@ -202,23 +217,56 @@ export class PortHome {
         menu.getChildByName("tgFunc").active = false;
         functions.getComponent(cc.Mask).enabled = false;
         functions.setPosition(330, 0);
-        const gulls = art(harbor, "gulls", -77, 349, 95, 44);
-        cc.tween(gulls).repeatForever(cc.tween().by(4,{x:127,y:23},{easing:"sineInOut"}).by(5,{x:-127,y:-23},{easing:"sineInOut"})).start();
-        sparkle(harbor,124,-101,33,.6);
-        sparkle(harbor,-87,-163,27,1.1);
-        sparkle(harbor,209,-160,22,.22);
+        // Small streaks of reflected sunlight below the waterline.
+        if(!logbook().light){
+            for(let i=0;i<7;i++){
+                const fleck=plate(harbor,"Ripple",(i%3-1)*87+(i%2?17:-47),-harbor.height*(.17+.022*i),9+i%4*4,2,"#fee6be",undefined,0);
+                fleck.opacity=0;
+                cc.tween(fleck).repeatForever(cc.tween().delay(.55+i*.28)
+                    .to(.76,{opacity:96,scaleX:1.33},{easing:"sineInOut"})
+                    .to(1.18,{opacity:0,scaleX:.46},{easing:"sineInOut"})).start();
+            }
+        }
         const ordered = ["btnSign","btnHangUp","btnBox","btnCardDrawing","btnTask","btnHandbook","btnSet"];
         ordered.forEach((key,i) => {
             const target = functions.getChildByName(key);
-            const column = i < 3 ? -1 : 1;
-            target.setPosition(column * 308,-(i < 3 ? i : i - 3) * 110);
+            const x=[-308,-308,-208,-70,70,208,308];
+            target.setPosition(x[i],[0,-110,-230,-230,-230,-230,0][i]);
             target.setContentSize(106,106);
-            const plaque = art(target,"cabin",0,1,100,105);
+            const direct=i<2||i===6;
+            const plaque = art(target,"slateBlue",0,1,94,99);
             plaque.setSiblingIndex(0);
             const icon = target.getChildByName("Background");
             icon.getComponent(cc.Widget).enabled = false;
-            icon.scale = .88;
+            if(direct){
+                skin(icon,"portIcon"+(i===6?7:5+i),51,51);
+                icon.y=17;
+                lettering(target,i===6?"设置":i===0?"签到":"挂机",0,-21,84,23,cream);
+            }else icon.scale=.88;
         });
+        const rack=art(functions,"inkCase",0,-229,584,144,"Services");
+        rack.setSiblingIndex(0);
+        const moreBtn=art(functions,"slateBlue",308,-110,94,99,"MorePort");
+        art(moreBtn,"portIcon8",0,16,52,52);
+        const moreText=lettering(moreBtn,"港务",0,-21,90,23,cream);
+        const dayBtn=art(functions,"slateBlue",-308,-220,94,99,"DayNight");
+        const clockIcon=art(dayBtn,book.daylight?"portIcon10":"portIcon9",0,17,51,51);
+        const change=lettering(dayBtn,book.daylight?"夜景":"日景",0,-21,90,23,cream);
+        bindPress(dayBtn,()=>{
+            writeWake({daylight:!book.daylight});
+            change.string=book.daylight?"夜景":"日景";
+            changeArt(clockIcon,book.daylight?"portIcon10":"portIcon9");
+            putArt(harbor.getComponent(cc.Sprite),book.daylight?"voyage/harbor":"voyage/whales");
+        });
+        const unfold=(show:boolean)=>{
+            rack.active=show;
+            moreText.string=show?"收起":"港务";
+            ordered.slice(2,6).forEach(k=>functions.getChildByName(k).active=show);
+            dayBtn.active=!show;
+        };
+        this.fold=()=>unfold(false);
+        unfold(DLocal.isGuildChapter());
+        bindPress(moreBtn,()=>unfold(!rack.active));
         ct.getChildByName("nodeTop").active = false;
         const mid = ct.getChildByName("nodeMiddle");
         mid.getChildByName("img1").active = false;
@@ -226,25 +274,26 @@ export class PortHome {
         mid.active = more;
         const deck = ct.getChildByName("nodebox");
         deck.getComponent(cc.Widget).bottom = 308 + safe.bottom;
-        const panel = art(deck, "plaque",0,25,713,362,"PortBoard");
-        panel.setSiblingIndex(0);
-        art(panel,"iron",0,7,674,129);
-        art(panel,"flag",-116,130,462,110);
-        art(panel,"relic1",-291,137,78,78);
+        const dock=plate(deck,"SeaFade",0,-20,Math.max(size.width,750),399,"#102c40",undefined,0);
+        dock.setSiblingIndex(0);
+        const panel = art(deck,"astrolabe",0,25,714,362,"PortBoard");
+        panel.setSiblingIndex(1);
+        plate(panel,"Line",0,61,644,2,"#38596b",undefined,0);
+        art(panel,"portIcon12",-284,116,72,72);
         deck.getChildByName("bgBox").active = false;
         deck.getChildByName("labConsumeTip").active = false;
         const scroll = deck.getChildByName("scrollBox");
         scroll.y = 32;
-        this.portName = lettering(deck,title.string,-101,161,278,37,cream,"#662132");
-        this.stageName = lettering(deck,stage.string,-102,128,292,22,"#ffe196","#662132");
+        this.portName = lettering(deck,title.string,-89,160,287,34,cream,"",left);
+        this.stageName = lettering(deck,stage.string,-89,121,287,25,"#abd9d4","",left);
         const diff = deck.getChildByName("nodeDifficultySelect");
-        diff.setPosition(212, 154);
+        diff.setPosition(214, 141);
         const switcher = diff.getChildByName("btnDifficulty");
         switcher.setPosition(0, 0);
         switcher.setContentSize(202, 72);
         switcher.getChildByName("Background").active = false;
         skin(switcher,"sea");
-        this.grade = lettering(switcher,"普通",0,1,176,26,cream,ink);
+        this.grade = lettering(switcher,"普通",0,1,176,26,cream);
         const chooser = diff.getChildByName("nodeDifficulty");
         chooser.setPosition(-220, 130);
         chooser.scale = .83;
@@ -256,12 +305,18 @@ export class PortHome {
         enter.setContentSize(368, 99);
         enter.setPosition(149, -94);
         skin(enter,"gold");
-        art(enter,"relic0",-100,7,65,65);
+        art(enter,"portIcon11",-95,6,50,50);
         lettering(enter,"进入航线",27,5,220,36,ink);
-        const fast = art(deck,"mint",-194,-94,281,99,"QuickSail");
+        const fast = art(deck,"wake",-194,-94,281,99,"QuickSail");
         bindPress(fast,open);
-        lettering(fast,"直接备战",0,5,238,30,cream,ink);
-        this.board = new NoticeBoard(deck, -168, 275);
+        lettering(fast,"直接备战",0,5,238,31,cream);
+        this.board = new NoticeBoard(deck, -181, 278);
+        const night=art(deck,"inkCase",181,278,350,114,"WhaleChart");
+        this.officer=picture(night,"Pilot",-108,5,110,"voyage/pilot"+book.pilot);
+        lettering(night,"逐鲸夜航",47,21,214,31,"#ffdb93");
+        this.dispatch=lettering(night,"",47,-19,214,23,"#b1deda");
+
+        bindPress(night,()=>nightChart(opt=>UIManager.ShowForm(UIPath.UIBattle,10004,false,false,undefined,"standard",false,opt)));
     }
     update(title: string, stage: string, mode: number) {
         this.portName.string = title;
@@ -271,5 +326,12 @@ export class PortHome {
     }
     refresh() {
         this.board.refresh();
+        const data=wakeBook();
+        if(this.lastPilot!==data.pilot){
+            this.lastPilot=data.pilot;
+            putArt(this.officer,"voyage/pilot"+data.pilot);
+        }
+        const subtitle=data.clears?"已通关  ·  涨潮开启":data.furthest?"最远第 "+data.furthest+" 波":"三大首领  ·  选炮手";
+        if(this.dispatch.string!==subtitle)this.dispatch.string=subtitle;
     }
 }

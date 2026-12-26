@@ -6,6 +6,8 @@ import DLocal from "../data/DLocal";
 import UIBase from "../manage/UIBase";
 import UIManager from "../manage/UIManager";
 import Utils from "../utils/Utils";
+import { arrival, finishTraining } from "./FirstSail";
+import { skin } from "./Wharf";
 import { PortHome } from "./Port";
 import { getBattleTheatre } from "./BattleTheatre";
 
@@ -74,10 +76,19 @@ export default class UIHall extends UIBase {
             if (guildChapterId > 0) {
                 let guildData = DLocal.getGuildChapterData(guildChapterId);
                 if (guildData.battleId > 0) {
-                    UIManager.ShowForm(UIPath.UIBattle, guildData.battleId, false, true, () => {
+                    const tutorial=()=>UIManager.ShowForm(UIPath.UIBattle, guildData.battleId, false, true, () => {
                         UIManager.ShowForm(UIPath.UIGuild, guildChapterId);
                     });
-                    UIManager.ShowForm(UIPath.UITop);
+                    if(guildChapterId===1){
+                        UIManager.ShowForm(UIPath.UITop);
+                        arrival(tutorial,()=>{
+                            this.port.fold();
+                            finishTraining();
+                        });
+                    }else{
+                        tutorial();
+                        UIManager.ShowForm(UIPath.UITop);
+                    }
                 } else if (guildChapterId == 21 || guildChapterId == 24) {
                     UIManager.ShowForm(UIPath.UITop, () => {
                         UIManager.ShowForm(UIPath.UIGuild, guildChapterId);
@@ -183,6 +194,15 @@ export default class UIHall extends UIBase {
             labName.string = "第 " + (boxCfg.kq_tj % 1000) + " 关";
             let imgbox1 = boxItem.getChildByName("imgbox1");
             let imgbox2 = boxItem.getChildByName("imgbox2");
+            if(!imgbox1.getChildByName("Skin")){
+                skin(imgbox1,"portIcon15",65,65).y=9;
+                imgbox2.scale=.85;
+                const outline=labName.node.getComponent(cc.LabelOutline);
+                if(outline)outline.width=1;
+                labName.fontSize=23;
+                labName.lineHeight=29;
+                labName.node.y=-40;
+            }
             let nowMainboxSate = DLocal.getMainBoxStateWithId(this._chapterIdx, this._difficultyIdx, boxList[i].id);
             if (nowMainboxSate) {
                 imgbox2.active = true;
@@ -193,6 +213,20 @@ export default class UIHall extends UIBase {
             }
         }
         this.pgTask.progress = (index + Number(!!DLocal.getLevelReward(nowLevelId))) / (boxNum * 5);
+        const track=this.pgTask.node;
+        track.getComponent(cc.Sprite).enabled=false;
+        this.pgTask.barSprite.enabled=false;
+        this.content.getChildByName("imgRound").active=false;
+        let rail=track.getChildByName("Trail");
+        if(!rail){rail=new cc.Node("Trail");track.addChild(rail)}
+        const pen=rail.getComponent(cc.Graphics)||rail.addComponent(cc.Graphics);
+        pen.clear();
+        pen.fillColor=cc.color(64,94,111);
+        pen.roundRect(0,1,pgTotalLength,7,3);pen.fill();
+        pen.fillColor=cc.color(237,189,113);
+        const reached=this.pgTask.progress*pgTotalLength;
+        if(reached>4){pen.roundRect(0,1,reached,7,3);pen.fill()}
+        pen.circle(0,4,10);pen.fill();
         const scroll = cc.find("ct/nodebox/scrollBox", this.node).getComponent(cc.ScrollView);
         if (scroll) scroll.scrollToOffset(cc.v2(Math.max(0, Math.floor(index / 5) - 1) * interval, 0), 0);
     }
@@ -306,8 +340,8 @@ export default class UIHall extends UIBase {
     }
 
     // 打开章节界面
-    openLevelCallback() {
-        UIManager.ShowForm(UIPath.UILevel, this._chapterIdx);
+    openLevelCallback(nextStage?: number) {
+        UIManager.ShowForm(UIPath.UILevel, this._chapterIdx, nextStage);
     }
 
     // 每秒

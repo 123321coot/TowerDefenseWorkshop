@@ -85,6 +85,7 @@ export default class UIShop extends UIBase {
     private oneDrawCardConsume = 1800; // 十连抽消耗
 
 
+    private _nextReset = 0;
     private _jxMaxAdNum = 5; // 每日精选看广告最大次数
     private _jxGoodsInfoList = null; // 精选商品
 
@@ -109,7 +110,8 @@ export default class UIShop extends UIBase {
 
         this.initDrawCardAdNum();
 
-        this.zeroPointCountdown()
+        this._nextReset = 0;
+        this.zeroPointCountdown();
         this.initJXGoods(); // 初始化精选
 
         this.initGold(); // 金币初始化
@@ -192,15 +194,20 @@ export default class UIShop extends UIBase {
 
         let nowAdNum = DLocal.getDrawCardBoxDayNum();
         if (nowAdNum > 0) {
-            // 看广告
+            const rewardList = this.drawCardAdAndOne();
+            if (!rewardList.length) {
+                UIManager.ShowForm(UIPath.UIFlyTip, "召集暂不可用");
+                return;
+            }
             DLocal.setDrawCardBoxDayNum(nowAdNum - 1);
 
             let weekAdNum = DLocal.getWeekSeeAdNum();
             DLocal.setWeekSeeAdNum(weekAdNum + 1);
             this.loadDiamondShop();
 
-            let rewardList = this.drawCardAdAndOne();
             this.recordDrawRewards(rewardList);
+            DLocal.setFinishTaskData(30005, 1);
+            DLocal.updateAchievementCount(30005, 1);
             UIManager.ShowForm(UIPath.UIShopDrawCard, rewardList);
 
             // 记录广告次数
@@ -224,18 +231,19 @@ export default class UIShop extends UIBase {
     // ----------------------------- 每日精选------------------
     // 零点倒计时
     zeroPointCountdown() {
-
-        // this._date.toLocaleTimeString();
-
-        let remainTime = 86400 + Math.floor(new Date(new Date().toLocaleDateString()).getTime() - new Date().getTime()) / 1000;
-
-        this.labAotoRefreshTime2.string = "刷新时间 " + UtilsMath.getTimeForm1(remainTime);
-
-        if (remainTime <= 0) { // 刷新
-            this.initJXGoods();
+        const now = new Date();
+        if (now.getTime() >= this._nextReset) {
+            const openOvernight = !!this._nextReset;
+            this._nextReset = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+            if (openOvernight) {
+                this.initDrawCardAdNum();
+                this.initJXGoods();
+                this.initGold();
+                this.initDiamond();
+            }
         }
+        this.labAotoRefreshTime2.string = "刷新时间 " + UtilsMath.getTimeForm1(Math.ceil((this._nextReset - now.getTime()) / 1000));
     }
-
 
     // 每日精选商品初始化
     initJXGoods() {
@@ -470,14 +478,11 @@ export default class UIShop extends UIBase {
 
     // 钻石倒计时
     diamondTimer() {
-
-        let date = new Date();
-        let remainTime = (8 - date.getDay()) * 86400 - Math.floor((new Date(new Date().toLocaleDateString()).getTime() - new Date().getTime()) / 1000);
-        this.labDaimonRefresh.string = "刷新时间 " + UtilsMath.getTimeForm1(remainTime);
-        if (remainTime <= 1) {
-            this.getDiamondShopData();
-            this.loadDiamondShop();
-        }
+        const now = new Date();
+        const days = 7 - (now.getDay() + 6) % 7;
+        const reset = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+        const remaining = Math.ceil((reset.getTime() - now.getTime()) / 1000);
+        this.labDaimonRefresh.string = "刷新时间 " + UtilsMath.getTimeForm1(remaining);
     }
 
     // 获取钻石商店数据
@@ -555,8 +560,6 @@ export default class UIShop extends UIBase {
         } else if (btnName == "btnAdDrawCard") {// 看广告
             this.drawCardAd();
             this.initDrawCardAdNum();
-            DLocal.setFinishTaskData(30005, 1); // 抽奖任务
-            DLocal.updateAchievementCount(30005, 1);
         } else if (btnName == "btnOneDrawCard") { // 单抽
 
             let diamondNum = DLocal.getDiamond();
@@ -580,6 +583,8 @@ export default class UIShop extends UIBase {
             if (adNum > 0) {
                 adNum--;
                 DLocal.setJXRefreshNum(adNum);
+                DLocal.setWeekSeeAdNum(DLocal.getWeekSeeAdNum() + 1);
+                this.loadDiamondShop();
                 DLocal.setJXGoodsList([]);
                 this.initJXGoods();
 
@@ -593,10 +598,14 @@ export default class UIShop extends UIBase {
 
             let index = Number(eventData);
             let data = this._jxGoodsInfoList[index];
+            if (!data || data.isBuy) return;
             let goodsSF = btnNode.parent.getChildByName("imgHero" + (index + 1)).getComponent(cc.Sprite).spriteFrame;
             let callFunc = () => {
-                this._jxGoodsInfoList[index].isBuy = true;
-                DLocal.setJXGoodsList(this._jxGoodsInfoList); // 保存每日精选数据
+                // Honour a confirmation opened before midnight without selling tomorrow's item.
+                if (this._jxGoodsInfoList[index] === data && Date.now() < this._nextReset) {
+                    data.isBuy = true;
+                    DLocal.setJXGoodsList(this._jxGoodsInfoList);
+                } // 保存每日精选数据
                 this.loadJXGoods();
                 let rewardList = [];
                 rewardList.push({ "id": data.id, "count": data.count, "rewardType": RewardType.Hero });
@@ -692,6 +701,7 @@ export default class UIShop extends UIBase {
                 }
             } else {
                 let adNum = DLocal.getWeekSeeAdNum();
+                if (DLocal.getWeekSeeAdData().recvList.indexOf(index) >= 0) return;
                 if (adNum >= this._diamondGoodsList[index].hf_num) {
 
                     // DLocal.setDiamondAdNum(adNum - 1);
